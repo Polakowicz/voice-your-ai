@@ -2,6 +2,8 @@
 
 **Hear Claude, Codex and ChatGPT speak their replies in any voice you like.** Your own voice, a voice you have permission to use, or one the app makes up for you. Everything runs on your PC, not in the cloud.
 
+This app was written by Claude, Anthropic's AI, with a human giving directions and testing it.
+
 ![The Home page shows the reply being read and the replies waiting](docs/home.png)
 
 **What you can do with it**
@@ -22,12 +24,18 @@
 
 > Free for **non-commercial use only**, because of the voice model's license. This is an unofficial app, not affiliated with Anthropic or OpenAI.
 
+> [!WARNING]
+> **Using someone else's voice without their permission can be illegal.** Only use your own voice or one you have clear permission to use. Never use a voice to impersonate or deceive anyone. You alone are responsible for the voices you add and how you use them.
+
 ## Install and remove
 
 **You need:**
 
 - Windows 11, or Windows 10 version 1809 or newer (64-bit, Intel or AMD processor)
 - NVIDIA graphics card with at least 6 GB of memory, GTX 10 series or newer
+  - Reading replies uses about 2 to 4 GB of graphics memory (VRAM)
+  - Generating a new voice uses up to about 5 GB for a moment
+  - The memory is freed after 10 minutes without speech; you can change this in **Settings**
 - 16 GB of free disk space and an internet connection (it downloads about 7 GB)
 
 **Install:**
@@ -44,9 +52,13 @@
 
 Closing the window keeps the app running beside the clock. To close it completely, right-click its icon and choose **Quit**.
 
-**Update or repair:** run `install.cmd` from the newest ZIP. Your voices and settings are kept.
+**Update or repair:**
 
-**Remove:** open Windows **Settings > Apps > Installed apps**, find VoiceYourAI and choose **Uninstall**. It asks before deleting your voices.
+Run `install.cmd` from the newest ZIP. Your voices and settings are kept.
+
+**Remove:**
+
+Open Windows **Settings > Apps > Installed apps**, find VoiceYourAI and choose **Uninstall**. It asks before deleting your voices.
 
 ## Something isn't working?
 
