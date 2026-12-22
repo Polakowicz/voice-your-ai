@@ -1,0 +1,32 @@
+[project]
+name = "voice-your-ai"
+version = "0.1.0"
+description = "Reads replies from Claude and ChatGPT apps aloud in a voice you choose. Runs on your own PC."
+readme = "README.md"
+license = "MIT"
+requires-python = "==3.11.*"
+dependencies = [
+    "av>=16",
+    "lingua-language-detector==2.1.1",
+    "numpy",
+    "pyside6-essentials==6.12.1",
+    "sounddevice",
+    "uiautomation==2.0.29",
+]
+
+[project.optional-dependencies]
+# Kept separate so the tests can run on machines without a graphics card.
+engine = ["omnivoice==0.2.1", "torch==2.8.0", "torchaudio==2.8.0"]
+
+[tool.uv]
+package = false
+environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'"]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchaudio = { index = "pytorch-cu128" }
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true

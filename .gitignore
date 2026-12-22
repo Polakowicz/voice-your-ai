@@ -1,0 +1,19 @@
+# Personal or downloaded files. Never commit these.
+/data/
+/models/
+/runtime/
+.venv/
+.python/
+.cache/
+__pycache__/
+*.py[cod]
+*.log
+*.token
+.token
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.ogg
+*.opus
+*.zip

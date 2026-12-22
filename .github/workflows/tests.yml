@@ -1,0 +1,41 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      # Actions are fixed to exact commits, so they can't change unnoticed
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0" # the same as in install.ps1
+      - name: Install packages
+        run: uv sync --locked
+      - name: Run the tests
+        run: uv run --no-sync python -m unittest discover -s tests
+        timeout-minutes: 5
+      - name: The installer explains a missing graphics card
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Continue"
+          $said = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Quiet -AcceptModelLicense -Folder "$env:RUNNER_TEMP\app" | Out-String
+          $code = $LASTEXITCODE
+          Write-Host $said
+          if ($code -ne 1 -or $said -notmatch "No NVIDIA graphics card") { throw "Unexpected result: $code" }
+          exit 0
