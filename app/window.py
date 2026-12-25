@@ -175,6 +175,8 @@ class Window(QWidget):
         self.clock = QTimer(self, interval=200)
         self.clock.timeout.connect(self.refresh)
         QApplication.styleHints().colorSchemeChanged.connect(lambda _: self.recolor())
+        self.settings.watch(lambda name, value: theme.choose(value) if name == "appearance" else None)
+        theme.choose(self.settings["appearance"])
         self.recolor()
         self.go("home")
 
@@ -560,6 +562,8 @@ class Window(QWidget):
             row("Quality", "Faster takes about half the time", self._choice("quality", [("Best", "best"), ("Faster", "fast")])),
             row("Free graphics memory", "The next reply then starts later", self._choice("unload_minutes", [
                 ("After 2 minutes", 2), ("After 10 minutes", 10), ("After 30 minutes", 30), ("Never", 0)])),
+            row("Appearance", "", self._choice("appearance", [
+                ("Match Windows", "system"), ("Light", "light"), ("Dark", "dark")])),
             row("Start when I sign in", "Runs quietly beside the clock", start),
             row("Voice engine", "Try this if speech stops working", restart),
         ):

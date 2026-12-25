@@ -34,6 +34,7 @@ CHOICES = {
     "links": ("skip", "read"),
     "length": ("full", "paragraph", "minute"),
     "overlap": ("queue", "newest", "latest", "open"),
+    "appearance": ("system", "light", "dark"),
 }
 SPANS = {"volume": (0.0, 1.0), "speed": (0.7, 1.5), "unload_minutes": (0, 1440), "port": (1024, 65535)}
 DEFAULTS = {
@@ -54,6 +55,7 @@ DEFAULTS = {
     "read_on_copy": False,
     "voice_per_app": False,
     "pinned": False,
+    "appearance": "system",
     "languages": ["en"],
     "voices": {},  # language: voice id
     "app_voices": {"claude": {}, "chatgpt": {}},

@@ -1,4 +1,4 @@
-"""Colors for light and dark Windows, and small drawn controls."""
+"""Light and dark colors, and small drawn controls."""
 from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import QAbstractButton, QApplication
@@ -14,6 +14,12 @@ ICONS = dict(home="\ue80f", voices="\ue720", reading="\ue736", apps="\ue8bd", ke
              play="\ue768", pause="\ue769", skip="\ue893", stop="\ue71a", replay="\ue72c", mute="\ue74f",
              sound="\ue767", add="\ue710", edit="\ue70f", close="\ue711", pin="\ue718", back="\ue72b",
              file="\ue838", language="\ue774", copy="\ue8c8", remove="\ue74d", power="\ue7e8")
+
+
+def choose(appearance):
+    """Use light or dark, also for title bars, or follow Windows."""
+    QApplication.styleHints().setColorScheme({"light": Qt.ColorScheme.Light, "dark": Qt.ColorScheme.Dark}.get(
+        appearance, Qt.ColorScheme.Unknown))
 
 
 def dark():

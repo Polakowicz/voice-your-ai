@@ -113,6 +113,7 @@ You don't need this part to use the app.
 | Settings | Speed | 0.70× to 1.50×, **1.00×** |
 | Settings | Quality | **Best**, faster (about half the time) |
 | Settings | Free graphics memory | After 2, **10** or 30 minutes, never |
+| Settings | Appearance | **Match Windows**, light, dark |
 | Settings | Start when I sign in | Chosen during installation |
 
 ![The Voices page lists the voices for each language](docs/voices.png)
