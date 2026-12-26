@@ -21,6 +21,7 @@ HOTKEYS = {
     "pause": "ctrl+shift+f8",
     "stop": "ctrl+shift+f9",
     "mute": "ctrl+shift+f10",
+    "turn_off": "ctrl+shift+f6",
     "read_copied": "ctrl+shift+f11",
     "next_voice": "",
 }

@@ -151,32 +151,22 @@ class VoicePage(QWidget):
         box.addLayout(fields)
 
         box.addSpacing(6)
-        box.addWidget(QLabel("Record or choose 3 to 10 seconds of clear speech, without music"))
-        sources = QHBoxLayout()
+        box.addWidget(QLabel("Record or choose 3 to 10 seconds of clear speech, without music", wordWrap=True))
         self.record = QPushButton("Record")
         self.choose = QPushButton("Choose file")
         self.listen = QPushButton("Listen")
-        for button in (self.record, self.choose, self.listen):
-            sources.addWidget(button)
-        sources.addStretch()
         self.length = QLabel(objectName="soft")
-        sources.addWidget(self.length)
-        box.addLayout(sources)
+        box.addLayout(theme.Wrap(self.record, self.choose, self.listen, self.length))
         self.trimmer = Trimmer()
         box.addWidget(self.trimmer)
 
-        make = QHBoxLayout()
-        make.addWidget(QLabel("No recording?"))
         self.gender, self.pitch = QComboBox(), QComboBox()
         for text, value in (("Female", "female"), ("Male", "male")):
             self.gender.addItem(text, value)
         for text, value in (("Medium pitch", "moderate pitch"), ("Low pitch", "low pitch"), ("High pitch", "high pitch")):
             self.pitch.addItem(text, value)
         self.make = QPushButton("Generate voice")
-        for widget in (self.gender, self.pitch, self.make):
-            make.addWidget(widget)
-        make.addStretch()
-        box.addLayout(make)
+        box.addLayout(theme.Wrap(QLabel("No recording?"), self.gender, self.pitch, self.make))
 
         box.addSpacing(6)
         self.words = QPlainTextEdit(tabChangesFocus=True)

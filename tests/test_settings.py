@@ -35,6 +35,13 @@ class SettingsTests(unittest.TestCase):
             self.assertEqual(Settings(s.path)["speed"], 1.0)
         self.assertEqual(s.path.with_suffix(".broken.json").read_text(), "{oops")
 
+    def test_new_shortcuts_reach_people_with_older_settings(self):
+        s = support.new_settings()
+        s.path.parent.mkdir(exist_ok=True)
+        s.path.write_text(json.dumps({"hotkeys": {"mute": "", "stop": "ctrl+alt+q"}}))
+        keys = Settings(s.path)["hotkeys"]
+        self.assertEqual((keys["mute"], keys["stop"], keys["turn_off"]), ("", "ctrl+alt+q", "ctrl+shift+f6"))
+
     def test_changes_are_announced_once(self):
         s, seen = support.new_settings(), []
         s.watch(lambda name, value: seen.append((name, value)))

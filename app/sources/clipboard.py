@@ -55,7 +55,7 @@ def start(player, settings):
         while True:
             time.sleep(0.4)
             now = user32.GetClipboardSequenceNumber()
-            if now != last and settings["read_on_copy"] and not player.muted and copied_in_chat_app():
+            if now != last and settings["read_on_copy"] and not player.stopped and copied_in_chat_app():
                 copied = text()
                 if copied.strip():
                     player.submit(Item(copied, kind=COPIED))

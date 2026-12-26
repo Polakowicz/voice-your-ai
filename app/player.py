@@ -4,7 +4,7 @@ import threading
 import time
 from collections import deque
 
-from engine_client import EngineError
+from engine_client import EngineError, Unloaded
 from queue_rules import COPIED, FINAL, MANUAL, PROGRESS, QUESTION, Item, OpenChat, arrange
 from settings import APPS, FAMILY
 from speech_text import chunks
@@ -48,7 +48,9 @@ class Player:
         self.open_chat = OpenChat()
         self.playing = self.last = None
         self.waiting = []
-        self.paused = self.muted = False
+        self.paused = False
+        self.muted = False    # speech goes on without sound
+        self.stopped = False  # nothing is read and the model stays unloaded
         self.held = False  # silent while the microphone records
         self.error = None
         self.start_delay = None  # seconds from arrival to sound, for the last reply
@@ -72,7 +74,7 @@ class Player:
             if not s[WANTED[item.kind]]:
                 return False
         with self._change:
-            if self.muted or self._repeated(item):
+            if self.stopped or self._repeated(item):
                 return False
         pieces = chunks(item.text, [item.language] if item.language else s["languages"], s["code"], s["tables"], s["links"],
                         "full" if item.kind == MANUAL else s["length"])
@@ -82,6 +84,8 @@ class Player:
             pieces.insert(0, (pieces[0][0], APPS[item.app] + "."))
         job = Job(item, pieces)
         with self._change:
+            if self.stopped:
+                return False
             jobs = {id(j.item): j for j in self.waiting} | {id(item): job}
             order, cut = arrange(s["overlap"], self.playing and self.playing.item,
                                  [j.item for j in self.waiting], item, self.open_chat.includes)
@@ -115,9 +119,9 @@ class Player:
         """The person wrote a new message: drop that chat's old speech and get ready."""
         self.open_chat.wrote(app, chat)
         self.stop((app, chat))
-        if self.settings["apps"].get(app) and not self.muted:
+        if self.settings["apps"].get(app):
             with self._change:
-                self._warm = True
+                self._warm = not self.stopped
                 self._change.notify_all()
 
     # Controls
@@ -140,7 +144,7 @@ class Player:
                 self._finish(self.playing)
 
     def stop(self, chat=None):
-        """Stop everything, or only one (app, chat)."""
+        """Skip everything, or only one (app, chat)."""
         with self._change:
             self.waiting = [j for j in self.waiting if chat and j.item.key != chat]
             if self.playing and (chat is None or self.playing.item.key == chat):
@@ -175,16 +179,15 @@ class Player:
             return self.paused
 
     def mute(self, on=None):
+        """Silence the sound only, so that unmuting continues the reply being read."""
         with self._change:
             self.muted = not self.muted if on is None else on
-            if self.muted:
-                self.stop()
             return self.muted
 
     def replay(self):
         """Start the current reply again, or repeat the last one."""
         with self._change:
-            if self.muted:
+            if self.stopped:
                 return False
             self.paused = False
             if self.playing:
@@ -204,13 +207,32 @@ class Player:
             self.waiting = [j for j in self.waiting if j is not job]
             self._change.notify_all()
 
+    def turn_off(self):
+        """Stop reading, ignore new replies and keep the graphics memory free until turned on."""
+        with self._change:
+            self.stopped = self.engine.blocked = True
+            self._warm = False
+            self.stop()
+        self.engine.unload()
+        self.error = None
+
+    def turn_on(self):
+        """Accept replies again. The model loads when it is first needed."""
+        with self._change:
+            self.stopped = self.engine.blocked = False
+
+    def load_engine(self):
+        with self._change:
+            if self.stopped:
+                return
+            self.error = None
+            self._warm = True
+            self._change.notify_all()
+
     def restart_engine(self):
         self.stop()
         self.engine.unload()
-        self.error = None
-        with self._change:
-            self._warm = True
-            self._change.notify_all()
+        self.load_engine()
 
     def close(self):
         with self._change:
@@ -222,7 +244,8 @@ class Player:
         with self._change:
             job = self.playing
             return {
-                "state": "muted" if self.muted else "paused" if self.paused else
+                "muted": self.muted,
+                "state": "stopped" if self.stopped else "paused" if self.paused else
                          "speaking" if job and job.position < len(job.audio) else
                          "preparing" if job else "ready",
                 "playing": job, "waiting": list(self.waiting), "last": self.last,
@@ -271,6 +294,8 @@ class Player:
                     log.info("%s, %d chars: %.1fs audio in %.2fs", language, len(text),
                              len(samples) / self.engine.rate, time.monotonic() - started)
                     self.error = None
+            except Unloaded:
+                samples = None
             except (EngineError, OSError) as error:
                 samples = None
                 if not (self._closed or job and job.cancelled):
@@ -338,7 +363,7 @@ class Player:
                         continue
                     if stream is None:
                         stream = self.speakers(self.engine.rate)
-                    piece = samples[start:start + block] * self.settings["volume"]
+                    piece = samples[start:start + block] * (0 if self.muted else self.settings["volume"])
                     stream.write(piece.astype("int16").reshape(-1, 1))
                     start += block
             except Exception as error:

@@ -1,7 +1,7 @@
 """Light and dark colors, and small drawn controls."""
-from PySide6.QtCore import QRectF, QSize, Qt
+from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPalette, QPen, QPixmap
-from PySide6.QtWidgets import QAbstractButton, QApplication
+from PySide6.QtWidgets import QAbstractButton, QApplication, QLayout
 
 LIGHT = dict(page="#ffffff", side="#f5f6f7", text="#1c1e21", soft="#5b6066", line="#e1e4e8", strong="#c3c8ce",
              button="#ffffff", hover="#eef0f2", accent="#1a66b3", accent_bg="#e4f0fb", card="#f5f6f7",
@@ -11,7 +11,7 @@ DARK = dict(page="#1f1f1f", side="#181818", text="#ececec", soft="#a9adb2", line
             good="#b2d98a", good_bg="#263a17", warn="#f2c37a", warn_bg="#433011", bad="#f29b9b")
 # Windows' own icon font, present in Windows 10 and 11.
 ICONS = dict(home="\ue80f", voices="\ue720", reading="\ue736", apps="\ue8bd", keys="\ue765", settings="\ue713",
-             play="\ue768", pause="\ue769", skip="\ue893", stop="\ue71a", replay="\ue72c", mute="\ue74f",
+             play="\ue768", pause="\ue769", skip="\ue893", skip_all="\ueb9d", stop="\ue71a", replay="\ue72c", mute="\ue74f",
              sound="\ue767", add="\ue710", edit="\ue70f", close="\ue711", pin="\ue718", back="\ue72b",
              file="\ue838", language="\ue774", copy="\ue8c8", remove="\ue74d", power="\ue7e8")
 
@@ -46,16 +46,16 @@ def icon(name, color=None, size=16):
     return QIcon(picture)
 
 
-def app_icon(muted=False):
+def app_icon(quiet=False):
     picture = QPixmap(64, 64)
     picture.fill(Qt.transparent)
     painter = QPainter(picture)
     painter.setRenderHint(QPainter.Antialiasing)
-    painter.setBrush(QColor("#6b7177" if muted else "#1a66b3"))
+    painter.setBrush(QColor("#6b7177" if quiet else "#1a66b3"))
     painter.setPen(Qt.NoPen)
     painter.drawRoundedRect(0, 0, 64, 64, 16, 16)
     painter.setPen(QPen(QColor("white"), 5, Qt.SolidLine, Qt.RoundCap))
-    for i, height in enumerate((2, 2, 2, 2, 2) if muted else (6, 14, 21, 11, 5)):
+    for i, height in enumerate((2, 2, 2, 2, 2) if quiet else (6, 14, 21, 11, 5)):
         painter.drawLine(12 + i * 10, 32 - height, 12 + i * 10, 32 + height)
     painter.end()
     return QIcon(picture)
@@ -97,6 +97,80 @@ def apply(app):
         QLineEdit:focus, QPlainTextEdit:focus {{ border-color: {c['accent']}; }}
         QScrollArea {{ border: 0; }}
     """)
+
+
+class Wrap(QLayout):
+    """A row that continues on a new line when the window is too narrow."""
+
+    def __init__(self, *widgets, spacing=6):
+        super().__init__()
+        self.items = []
+        self.setContentsMargins(0, 0, 0, 0)
+        self.setSpacing(spacing)
+        for widget in widgets:
+            self.addWidget(widget)
+
+    def addItem(self, item):
+        self.items.append(item)
+
+    def count(self):
+        return len(self.items)
+
+    def itemAt(self, number):
+        return self.items[number] if 0 <= number < len(self.items) else None
+
+    def takeAt(self, number):
+        return self.items.pop(number) if 0 <= number < len(self.items) else None
+
+    def expandingDirections(self):
+        return Qt.Orientation(0)
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, width):
+        return self._arrange(QRect(0, 0, width, 0), False)
+
+    def setGeometry(self, box):
+        super().setGeometry(box)
+        self._arrange(box, True)
+
+    def sizeHint(self):
+        sizes = [item.sizeHint() for item in self.items if not item.isEmpty()]
+        return QSize(sum(s.width() for s in sizes) + self.spacing() * max(0, len(sizes) - 1),
+                     max((s.height() for s in sizes), default=0))
+
+    def minimumSize(self):
+        size = QSize()
+        for item in self.items:
+            size = size.expandedTo(item.minimumSize())
+        return size
+
+    def _lines(self, width):
+        lines, used = [[]], 0
+        for item in self.items:
+            if item.isEmpty():
+                continue
+            wide = item.sizeHint().width()
+            if lines[-1] and used + wide > width:
+                lines.append([])
+                used = 0
+            lines[-1].append(item)
+            used += wide + self.spacing()
+        return lines
+
+    def _arrange(self, box, move):
+        """Returns the height that is needed."""
+        y = box.y()
+        for line in self._lines(box.width()):
+            x, tall = box.x(), max((item.sizeHint().height() for item in line), default=0)
+            for item in line:
+                size = item.sizeHint()
+                if move:
+                    item.setGeometry(QRect(QPoint(x, y + (tall - size.height()) // 2), size))
+                x += size.width() + self.spacing()
+            y += tall + self.spacing()
+        return y - self.spacing() - box.y()
 
 
 class Switch(QAbstractButton):

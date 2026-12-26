@@ -9,7 +9,7 @@ from languages import LANGUAGES
 class Tray(QSystemTrayIcon):
     def __init__(self, app):
         super().__init__(theme.app_icon())
-        self.app, self.muted, self.menu = app, False, QMenu()
+        self.app, self.quiet, self.menu = app, False, QMenu()
         self.menu.aboutToShow.connect(self.fill)
         self.setContextMenu(self.menu)
         self.fill()
@@ -24,11 +24,12 @@ class Tray(QSystemTrayIcon):
         menu.clear()
         menu.setDefaultAction(menu.addAction("Open VoiceYourAI", app.window.reveal))
         menu.addSeparator()
-        menu.addAction("Read copied text", app.read_copied)
-        menu.addAction("Replay last reply", app.player.replay)
-        menu.addAction("Resume" if now["state"] == "paused" else "Pause", app.player.pause)
-        menu.addAction("Stop all", app.player.stop)
-        menu.addAction("Unmute" if now["state"] == "muted" else "Mute", app.toggle_mute)
+        stopped = now["state"] == "stopped"
+        for text, action in (("Read copied text", app.read_copied), ("Replay last reply", app.player.replay),
+                             ("Resume" if now["state"] == "paused" else "Pause", app.player.pause),
+                             ("Skip all", app.player.stop), ("Unmute" if now["muted"] else "Mute", app.toggle_mute)):
+            menu.addAction(text, action).setEnabled(not stopped)
+        menu.addAction("Start" if stopped else "Stop", app.toggle_stopped)
         menu.addSeparator()
         for code in app.settings["languages"]:
             ready = [v for v in app.voices.of(code) if v.ready]
@@ -41,12 +42,14 @@ class Tray(QSystemTrayIcon):
                 action.setChecked(app.settings["voices"].get(code) == voice.id)
                 action.triggered.connect(lambda _, c=code, v=voice.id: app.settings.put("voices", c, v))
         menu.addSeparator()
+        menu.addAction("Load voice model", app.player.load_engine).setEnabled(
+            not stopped and now["engine"] in ("unloaded", "failed"))
         menu.addAction("Quit", app.quit)
 
     def refresh(self):
         now = self.app.player.snapshot()
-        if self.muted != (now["state"] == "muted"):
-            self.muted = not self.muted
-            self.setIcon(theme.app_icon(self.muted))
+        if self.quiet != (now["muted"] or now["state"] == "stopped"):
+            self.quiet = not self.quiet
+            self.setIcon(theme.app_icon(self.quiet))
         waiting = len(now["waiting"])
-        self.setToolTip(f"VoiceYourAI: {now['state']}" + (f", {waiting} waiting" if waiting else ""))
+        self.setToolTip(f"VoiceYourAI: {now['state']}" + (", muted" if now["muted"] else "") + (f", {waiting} waiting" if waiting else ""))

@@ -59,7 +59,8 @@ class App(QObject):
         self.player = Player(self.engine, settings)
         self.hotkeys = Hotkeys({
             "replay": self.player.replay, "pause": self.player.pause, "stop": self.player.stop,
-            "mute": self.toggle_mute, "read_copied": self.read_copied, "next_voice": self.next_voice,
+            "mute": self.toggle_mute,
+            "turn_off": self.toggle_stopped, "read_copied": self.read_copied, "next_voice": self.next_voice,
         }, settings["hotkeys"])
         self.window, self.tray = Window(self), None
         self.tray = Tray(self)
@@ -69,7 +70,14 @@ class App(QObject):
         self.server = None
 
     def toggle_mute(self):
-        self.player.mute()
+        if not self.player.stopped:
+            self.player.mute()
+
+    def toggle_stopped(self):
+        if self.player.stopped:
+            self.player.turn_on()
+        else:
+            self.player.turn_off()
 
     def read_copied(self):
         clipboard.read(self.player)
@@ -79,7 +87,7 @@ class App(QObject):
         last = self.player.playing or self.player.last
         language = last.pieces[-1][0] if last else self.settings["languages"][0]
         voice = self.voices.next(language)
-        if voice:
+        if voice and not self.player.stopped:
             self.window._test(language, voice.id)
 
     def closed_to_tray(self):

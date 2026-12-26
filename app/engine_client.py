@@ -18,6 +18,10 @@ class EngineError(Exception):
     pass
 
 
+class Unloaded(EngineError):
+    """The engine was closed on purpose while it was working."""
+
+
 class Engine:
     def __init__(self, voices, settings, command=None):
         self.voices, self.settings = voices, settings
@@ -27,6 +31,7 @@ class Engine:
         self.state = "unloaded"  # unloaded, loading, loaded or failed
         self.rate = 24000
         self.memory = None
+        self.blocked = False  # while the app is stopped, nothing may load the model
         self._busy = threading.Lock()  # one job at a time
         self._errors = collections.deque(maxlen=30)
 
@@ -35,34 +40,46 @@ class Engine:
         return self.process is not None and self.process.poll() is None
 
     def _drain(self, stream):
-        for line in stream:
-            self._errors.append(line.rstrip())
+        with stream:
+            for line in stream:
+                self._errors.append(line.rstrip())
 
-    def _answer(self):
-        line = self.process.stdout.readline()
+    @staticmethod
+    def _answer(process):
+        line = process.stdout.readline()
         if not line:
             raise EngineError("The voice engine stopped")
         return json.loads(line)
 
     def _start(self):
         if self.loaded:
-            return
+            return self.process
+        if self.blocked:
+            raise Unloaded("VoiceYourAI is stopped. Choose Start on the Home page first.")
         self.state = "loading"
+        self.process = process = None
         self._errors.clear()
         try:
-            self.process = subprocess.Popen(
+            self.process = process = subprocess.Popen(
                 self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 text=True, encoding="utf-8", errors="replace", creationflags=subprocess.CREATE_NO_WINDOW)
-            threading.Thread(target=self._drain, args=(self.process.stderr,), daemon=True).start()
-            answer = self._answer()
+            threading.Thread(target=self._drain, args=(process.stderr,), daemon=True).start()
+            if self.blocked:  # stopped just now, before there was a process to close
+                self.unload()
+            answer = self._answer(process)
             if "fatal" in answer:
                 raise EngineError(answer["fatal"])
-        except (EngineError, OSError, ValueError, AttributeError) as error:
+            if self.process is not process:
+                raise EngineError("Closed while loading")
+        except (EngineError, OSError, ValueError) as error:
+            if self.process is not process:
+                raise Unloaded("The voice model was unloaded") from error
             log.error("Engine did not start: %s\n%s", error, "\n".join(self._errors))
             self.unload()
             self.state = "failed"
             raise EngineError(str(error)) from error
         self.rate, self.memory, self.state = answer["rate"], answer["memory"], "loaded"
+        return process
 
     def load(self):
         with self._busy:
@@ -70,18 +87,21 @@ class Engine:
 
     def _job(self, **job):
         with self._busy:
-            self._start()
+            process = self._start()
             job["steps"] = 32 if self.settings["quality"] == "best" else 16
             try:
-                self.process.stdin.write(json.dumps(job) + "\n")
-                self.process.stdin.flush()
-                answer = self._answer()
-            except (OSError, ValueError, AttributeError, EngineError) as error:
+                process.stdin.write(json.dumps(job) + "\n")
+                process.stdin.flush()
+                answer = self._answer(process)
+            except (OSError, ValueError, EngineError) as error:
+                if self.process is not process:
+                    raise Unloaded("The voice model was unloaded") from error
                 self.unload()
                 raise EngineError("The voice engine stopped") from error
             if "error" in answer:
                 raise EngineError(answer["error"])
-            self.memory = answer["memory"]
+            if self.process is process:
+                self.memory = answer["memory"]
             return np.frombuffer(base64.b64decode(answer["audio"]), dtype="<i2")
 
     def speak(self, text, language, app=None, voice=None):

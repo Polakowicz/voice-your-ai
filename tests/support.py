@@ -38,12 +38,16 @@ class FakeEngine:
 
     def __init__(self):
         self.state, self.memory, self.spoken, self.delay = "unloaded", None, [], 0
+        self.blocked = False
 
     @property
     def loaded(self):
         return self.state == "loaded"
 
     def load(self):
+        if self.blocked:
+            from engine_client import Unloaded
+            raise Unloaded("stopped")
         self.state = "loaded"
 
     def unload(self):

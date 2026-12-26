@@ -93,7 +93,10 @@ class WindowTests(unittest.TestCase):
         self.assertEqual([j.item.chat for j in self.player.waiting], ["c"])
         w.mute.click()
         w.refresh()
-        self.assertEqual((w.state.text(), w.mute.accessibleName(), w.count.text()), ("Muted", "Unmute", ""))
+        self.assertEqual((w.state.text(), w.mute.accessibleName(), w.count.text()), ("Paused · Claude Code · Muted", "Unmute", "1 waiting"))
+        self.buttons("Skip all")[0].click()
+        w.refresh()
+        self.assertEqual((w.state.text(), w.count.text()), ("Ready · Muted", ""))
 
     def test_every_simple_setting_is_saved(self):
         for page in ("reading", "apps", "settings"):
@@ -230,6 +233,47 @@ class WindowTests(unittest.TestCase):
         self.assertEqual((self.settings["hotkeys"]["next_voice"], self.settings["hotkeys"]["replay"]),
                          ("ctrl+shift+f7", ""))
         self.assertEqual(self.app.hotkeys.wanted, self.settings["hotkeys"])
+
+    def test_stop_start_and_load(self):
+        w, player = self.window, self.player
+        w.go("voices")
+        w.model.click()
+        self.assertTrue(wait_for(lambda: self.engine.loaded))
+        w.refresh()
+        self.assertEqual((w.facts[0].text(), w.model.isEnabled()), ("Loaded", False))
+        w.power.click()
+        self.assertEqual((w.state.text(), w.power.accessibleName(), self.engine.loaded), ("Stopped", "Start", False))
+        self.assertEqual(len(w.need_model), 2)
+        for b in (*w.controls, w.model, w.restart, *w.need_model):
+            self.assertFalse(b.isEnabled(), b.accessibleName())
+        self.app.toggle_mute()  # the shortcut
+        self.assertFalse(player.muted)
+        self.app.tray.fill()
+        usable = [a.text() for a in self.app.tray.menu.actions() if a.text() and a.isEnabled()]
+        self.assertEqual(usable, ["Open VoiceYourAI", "Start", "Quit"])
+        w.power.click()
+        self.assertEqual((w.state.text(), w.power.accessibleName(), w.facts[0].text()), ("Ready", "Stop", "Not loaded"))
+        for b in (*w.controls, w.model, w.restart, *w.need_model):
+            self.assertTrue(b.isEnabled(), b.accessibleName())
+
+    def test_stop_shortcut(self):
+        self.assertEqual(self.settings["hotkeys"]["turn_off"], "ctrl+shift+f6")
+        self.app.hotkeys.actions["turn_off"]()
+        self.assertTrue(self.player.stopped)
+        self.app.hotkeys.actions["turn_off"]()
+        self.assertFalse(self.player.stopped)
+
+    def test_home_rearranges_in_a_narrow_window(self):
+        w = self.window
+        w.setAttribute(Qt.WA_DontShowOnScreen)
+        w.show()
+        self.addCleanup(w.hide)
+        engine, memory, _ = (fact.parentWidget() for fact in w.facts)
+        for width, wrapped in ((w.minimumWidth(), True), (1400, False), (w.minimumWidth(), True)):
+            w.resize(width, 640)
+            qt.processEvents()
+            self.assertEqual((w.power.y() > w.pause.y(), memory.y() > engine.y()), (wrapped, wrapped), width)
+            self.assertGreater(w.count.y(), w.power.geometry().bottom())  # nothing overlaps
 
     def test_tray_menu(self):
         self.add("A"), self.add("B")

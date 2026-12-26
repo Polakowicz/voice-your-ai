@@ -11,7 +11,7 @@ from languages import LANGUAGES
 from queue_rules import MANUAL, Item
 from settings import APPS, HOTKEYS
 from sources import claude_code, codex
-from theme import Switch
+from theme import Switch, Wrap
 from voice_page import VoicePage
 
 PAGES = [("home", "Home"), ("voices", "Voices"), ("reading", "Reading"), ("apps", "Apps and chats"),
@@ -20,9 +20,9 @@ OVERLAP = [("Add to queue", "queue", "Replies play one after another"),
            ("Play newest now", "newest", "A reply from another chat cuts off the current one"),
            ("Keep only newest", "latest", "The current reply finishes, then only the newest plays"),
            ("Open chat only", "open", "Only the chat on screen, or the one you last wrote in, is read")]
-SHORTCUTS = {"replay": "Replay last reply", "pause": "Pause or resume", "stop": "Stop all",
-             "mute": "Mute or unmute", "read_copied": "Read copied text", "next_voice": "Next voice"}
-STATES = {"ready": "Ready", "speaking": "Speaking", "preparing": "Preparing speech", "paused": "Paused", "muted": "Muted"}
+SHORTCUTS = {"replay": "Replay last reply", "pause": "Pause or resume", "stop": "Skip all",
+             "mute": "Mute or unmute", "turn_off": "Stop or start", "read_copied": "Read copied text", "next_voice": "Next voice"}
+STATES = {"ready": "Ready", "speaking": "Speaking", "preparing": "Preparing speech", "paused": "Paused", "stopped": "Stopped"}
 ENGINE = {"unloaded": "Not loaded", "loading": "Loading…", "loaded": "Loaded", "failed": "Failed to start"}
 
 
@@ -142,8 +142,8 @@ class Window(QWidget):
         self.app, self.settings, self.player, self.voices = app, app.settings, app.player, app.voices
         self.setWindowTitle("VoiceYourAI")
         self.setWindowIcon(theme.app_icon())
-        self.resize(800, 640)
-        self.setMinimumSize(680, 480)
+        self.resize(840, 640)
+        self.setMinimumSize(560, 480)
         across = QHBoxLayout(self)
         across.setContentsMargins(0, 0, 0, 0)
         across.setSpacing(0)
@@ -152,6 +152,7 @@ class Window(QWidget):
         menu = QVBoxLayout(side)
         menu.setContentsMargins(8, 14, 8, 10)
         menu.setSpacing(3)
+        self.need_model = []  # buttons on the Voices page that work only while the app isn't stopped
         self.stack, self.nav, self.pages = QStackedWidget(), QButtonGroup(self), {}
         for name, text in PAGES:
             entry = QPushButton(f"  {text}", checkable=True)
@@ -267,15 +268,13 @@ class Window(QWidget):
             inside.addWidget(widget)
         box.addWidget(card)
         box.addSpacing(12)
-        controls = QHBoxLayout()
-        controls.setSpacing(8)
         self.pause = button("pause", "Pause", self.player.pause)
         self.mute = button("mute", "Mute", self.app.toggle_mute)
-        for b in (self.pause, button("skip", "Skip", self.player.skip), button("stop", "Stop all", self.player.stop),
-                  button("replay", "Replay last", self.player.replay), self.mute):
-            controls.addWidget(b)
-        controls.addStretch()
-        box.addLayout(controls)
+        self.controls = [self.pause, button("skip", "Skip", self.player.skip),
+                         button("skip_all", "Skip all", self.player.stop),
+                         button("replay", "Replay last", self.player.replay), self.mute]
+        self.power = button("stop", "Stop", self._stop_or_start)
+        box.addLayout(Wrap(*self.controls, self.power))
         self.problem = QLabel(objectName="bad", wordWrap=True)
         box.addWidget(self.problem)
         box.addSpacing(12)
@@ -290,37 +289,68 @@ class Window(QWidget):
         self.queue.setSpacing(0)
         box.addLayout(self.queue)
         box.addStretch()
-        facts = QGridLayout()
-        facts.setSpacing(8)
-        self.facts = []
+        self.tiles, self.facts = QGridLayout(), []
+        self.tiles.setSpacing(8)
         for i, text in enumerate(("Voice engine", "Graphics memory", "Time to start")):
             tile = QFrame(objectName="card")
             column = QVBoxLayout(tile)
             column.addWidget(soft(text))
             value = QLabel(objectName="heading")
+            value.setMinimumHeight(32)  # as high as the button, so that the tiles line up
             column.addWidget(value)
             self.facts.append(value)
-            facts.addWidget(tile, 0, i)
+            self.tiles.addWidget(tile, 0, i)
+            if i == 0:  # wider, with room for its button
+                self.model = QPushButton("Load", toolTip="Gets ready now, so the next reply starts sooner")
+                self.model.setAccessibleName("Load voice model")
+                self.model.clicked.connect(self._load)
+                across = QHBoxLayout()
+                across.addWidget(value, 1)
+                across.addWidget(self.model)
+                column.addLayout(across)
         box.addSpacing(12)
-        box.addLayout(facts)
+        box.addLayout(self.tiles)
+        self.narrow = None
         return page
+
+    def resizeEvent(self, event):
+        """The voice engine gets a line of its own when the three facts don't fit beside each other."""
+        narrow = self.width() < 680
+        if narrow == self.narrow:
+            return
+        self.narrow = narrow
+        engine, memory, delay = (fact.parentWidget() for fact in self.facts)
+        if narrow:
+            places, stretches = ((engine, 0, 0, 1, 2), (memory, 1, 0), (delay, 1, 1)), (1, 1, 0)
+        else:
+            places, stretches = ((engine, 0, 0), (memory, 0, 1), (delay, 0, 2)), (3, 2, 2)
+        for place in places:
+            self.tiles.addWidget(*place)
+        for column, stretch in enumerate(stretches):
+            self.tiles.setColumnStretch(column, stretch)
 
     def refresh(self):
         now = self.player.snapshot()
         job, state = now["playing"], STATES[now["state"]]
         if job:
             state += f" · {APPS.get(job.item.app) or 'Copied text'}" if not job.test else " · Voice test"
-        self.state.setText(state)
-        self.now.setText(now["text"] or ("Unmute to hear new replies" if now["state"] == "muted"
-                                         else "New replies will be read aloud"))
+        stopped = now["state"] == "stopped"
+        self.state.setText(state + (" · Muted" if now["muted"] and not stopped else ""))
+        self.now.setText(now["text"] or ("Choose Start to hear new replies" if stopped else
+                                         "Unmute to hear new replies" if now["muted"] else "New replies will be read aloud"))
         self.progress.setValue(int(now["progress"] * 1000))
         self._relabel(self.pause, "Resume" if now["state"] == "paused" else "Pause",
                       "play" if now["state"] == "paused" else "pause")
-        self._relabel(self.mute, "Unmute" if now["state"] == "muted" else "Mute",
-                      "sound" if now["state"] == "muted" else "mute")
+        self._relabel(self.mute, "Unmute" if now["muted"] else "Mute", "sound" if now["muted"] else "mute")
+        self._relabel(self.power, "Start" if stopped else "Stop", "play" if stopped else "stop")
+        self.power.setToolTip("Reads new replies again" if stopped else
+                              "Stops reading, ignores new replies and frees graphics memory")
+        for b in (*self.controls, self.restart, *self.need_model):
+            b.setEnabled(not stopped)
         self.problem.setText(now["error"] or "")
         self.problem.setVisible(bool(now["error"]))
         self.facts[0].setText(ENGINE[now["engine"]])
+        self.model.setEnabled(not stopped and now["engine"] in ("unloaded", "failed"))
         memory = now["memory"]
         self.facts[1].setText(f"{memory['used'] / 2**30:.1f} of {memory['total'] / 2**30:.0f} GB" if memory else "Not in use")
         self.facts[2].setText(f"{now['start_delay']:.1f} s" if now["start_delay"] is not None else "–")
@@ -338,6 +368,14 @@ class Window(QWidget):
                 name.setTextFormat(Qt.PlainText)
                 name.setText(entry.preview())
                 self.queue.addWidget(line)
+
+    def _stop_or_start(self):
+        self.app.toggle_stopped()
+        self.refresh()
+
+    def _load(self):
+        self.model.setEnabled(False)  # at once, so that a second click does nothing
+        self.player.load_engine()
 
     @staticmethod
     def _relabel(b, text, icon):
@@ -386,6 +424,7 @@ class Window(QWidget):
 
     def _fill_voices(self):
         clear(self.voice_rows)
+        self.need_model = []
         voices, per_app = self.voices.all(), self.settings["voice_per_app"]
         for code in self.settings["languages"]:
             name, own = LANGUAGES[code].name, [v for v in voices if v.language == code]
@@ -394,7 +433,9 @@ class Window(QWidget):
                 hint = f"Uses “{fallback.name}”, with an accent" if fallback else "Uses a temporary voice"
                 add = QPushButton("Add voice")
                 add.clicked.connect(lambda _, c=code: self.edit_voice(language=c))
-                self.voice_rows.addWidget(row(name, hint, small_button("play", f"Play {name} voice", lambda c=code: self._test(c)), add))
+                play = small_button("play", f"Play {name} voice", lambda c=code: self._test(c))
+                self.need_model.append(play)
+                self.voice_rows.addWidget(row(name, hint, play, add))
                 continue
             for voice in own:
                 if not voice.ready:
@@ -404,18 +445,19 @@ class Window(QWidget):
             ready = [v for v in own if v.ready]
             if not ready:
                 continue
-            box = QComboBox(minimumWidth=190)
+            box = QComboBox(minimumWidth=150)
             box.setAccessibleName(f"{name} voice")
             for voice in ready:
                 box.addItem(voice.name, voice.id)
             box.setCurrentIndex(max(0, box.findData(self.settings["voices"].get(code))))
             box.currentIndexChanged.connect(lambda _, b=box, c=code: self.settings.put("voices", c, b.currentData()))
+            play = small_button("play", f"Play {name} voice", lambda b=box, c=code: self._test(c, b.currentData()))
+            self.need_model.append(play)
             self.voice_rows.addWidget(row(
-                name, "Claude and other text" if per_app else f"{len(ready)} voices" if len(ready) > 1 else "", box,
-                small_button("play", f"Play {name} voice", lambda b=box, c=code: self._test(c, b.currentData())),
+                name, "Claude and other text" if per_app else f"{len(ready)} voices" if len(ready) > 1 else "", box, play,
                 small_button("edit", f"Edit {name} voice", lambda b=box: self.edit_voice(self.voices.get(b.currentData())))))
             if per_app:
-                other = QComboBox(minimumWidth=190)
+                other = QComboBox(minimumWidth=150)
                 other.setAccessibleName(f"{name} voice for ChatGPT")
                 other.addItem("Same as Claude", "")
                 for voice in ready:
@@ -448,7 +490,7 @@ class Window(QWidget):
 
     def _slider(self, name, low, high, step, show):
         slider, value = QSlider(Qt.Horizontal, minimum=low, maximum=high, singleStep=step, pageStep=step * 2), QLabel()
-        slider.setFixedWidth(200)
+        slider.setFixedWidth(160)
         value.setFixedWidth(48)
         value.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
 
@@ -554,8 +596,8 @@ class Window(QWidget):
         page, box = self._column("Settings", "Changes save automatically.")
         start = Switch(autostart.enabled())
         start.toggled.connect(autostart.enable)
-        restart = QPushButton("Restart engine")
-        restart.clicked.connect(self.player.restart_engine)
+        self.restart = QPushButton("Restart engine")
+        self.restart.clicked.connect(self.player.restart_engine)
         for line in (
             row("Volume", "", *self._slider("volume", 0, 100, 5, lambda n: f"{n}%")),
             row("Speed", "Applies to newly generated speech", *self._slider("speed", 70, 150, 5, lambda n: f"{n / 100:.2f}×")),
@@ -565,7 +607,7 @@ class Window(QWidget):
             row("Appearance", "", self._choice("appearance", [
                 ("Match Windows", "system"), ("Light", "light"), ("Dark", "dark")])),
             row("Start when I sign in", "Runs quietly beside the clock", start),
-            row("Voice engine", "Try this if speech stops working", restart),
+            row("Voice engine", "Try this if speech stops working", self.restart),
         ):
             box.addWidget(line)
         box.addStretch()

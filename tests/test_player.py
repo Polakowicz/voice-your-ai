@@ -149,13 +149,47 @@ class PlayerTests(unittest.TestCase):
         self.player.stop()
         self.assertEqual((self.player.playing, self.player.waiting), (None, []))
 
-    def test_mute(self):
+    def test_mute_silences_the_sound_only(self):
         self.make()
+        self.out.pace = 0.01
+        self.say("One.\n\nTwo.\n\nThree.")
+        self.assertTrue(wait_for(lambda: 80 in self.out.heard))
         self.player.mute()
-        self.assertFalse(self.say("Quiet."))
-        self.assertFalse(self.say("Quiet.", "", MANUAL, ""))
+        self.assertTrue(wait_for(lambda: self.out.heard[-1] == 0))
+        self.assertTrue(self.say("Arrives while muted.", "b"))
+        self.assertTrue(wait_for(lambda: self.player.playing.position == 1))
+        self.assertEqual(self.player.snapshot()["state"], "speaking")
         self.player.mute()
-        self.assertTrue(self.say("Loud."))
+        self.assertTrue(self.idle())
+        self.assertEqual(self.out.heard[-2:], [240, 320])  # the same reply goes on, then the next one
+
+    def test_stop_and_start(self):
+        self.make()
+        self.engine.delay = 0.05
+        self.say("One.\n\nTwo.\n\nThree.\n\nFour.\n\nFive.")
+        self.say("Waiting.", "b")
+        self.assertTrue(wait_for(lambda: self.engine.spoken))
+        self.player.turn_off()
+        self.assertEqual((self.player.playing, self.player.waiting), (None, []))
+        self.assertFalse(self.say("Ignored."))
+        self.assertFalse(self.say("Ignored.", "", MANUAL, ""))
+        self.assertFalse(self.player.replay())
+        self.player.prompt("claude_code", "a")
+        self.player.load_engine()
+        self.player.restart_engine()
+        time.sleep(0.2)
+        self.assertEqual((self.engine.loaded, self.player.snapshot()["state"], self.player.error), (False, "stopped", None))
+        self.player.turn_on()
+        time.sleep(0.1)
+        self.assertFalse(self.engine.loaded)  # starting alone does not load the model
+        self.assertTrue(self.say("Back again."))
+        self.assertTrue(wait_for(lambda: self.engine.spoken[-1] == "Back again."))
+        self.assertNotIn("Ignored.", self.engine.spoken)
+
+    def test_loading_by_hand(self):
+        self.make()
+        self.player.load_engine()
+        self.assertTrue(wait_for(lambda: self.engine.loaded))
 
     def test_failed_piece_is_skipped_not_the_rest(self):
         self.make()
