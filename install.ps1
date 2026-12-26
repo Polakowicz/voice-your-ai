@@ -3,6 +3,7 @@ param(
     [string]$Folder = (Join-Path $env:USERPROFILE "VoiceYourAI"),
     [switch]$Quiet,               # ask nothing, change nothing outside the folder except the Start menu, start nothing
     [switch]$AcceptModelLicense,  # needed with -Quiet
+    [switch]$Update,              # used by update.ps1: keep all earlier choices and ask nothing
     [string]$ModelFrom            # a folder that already holds the voice model, to save the download
 )
 $ErrorActionPreference = "Stop"
@@ -46,6 +47,9 @@ function Test-Pc {
     }
 }
 function Test-Folder {
+    if ($Update -and -not (Test-Path -LiteralPath (Join-Path $Folder $Marker))) {
+        throw [Problem]::new("VoiceYourAI isn't installed in this folder, so nothing was changed: $Folder")
+    }
     if ($Folder.Length -gt 100) { throw [Problem]::new("Choose a folder with a shorter path than this: $Folder") }
     if ($InPlace) { return }
     if ((Test-Path -LiteralPath $Folder) -and (Get-ChildItem -LiteralPath $Folder -Force | Select-Object -First 1) -and
@@ -77,7 +81,8 @@ function Stop-App {
 }
 function Copy-App {
     New-Item -ItemType Directory -Force -Path $Folder | Out-Null
-    Set-Content -LiteralPath (Join-Path $Folder $Marker) -Value $Version -Encoding ASCII
+    # The version is written at the very end, so an interrupted update is not mistaken for a finished one
+    Set-Content -LiteralPath (Join-Path $Folder $Marker) -Value "unfinished" -Encoding ASCII
     if ($InPlace) { return }
     $new = Join-Path $Folder "app.new"
     $app = Join-Path $Folder "app"
@@ -86,7 +91,8 @@ function Copy-App {
     Get-ChildItem -LiteralPath $new -Recurse -Directory -Filter "__pycache__" | ForEach-Object { [IO.Directory]::Delete($_.FullName, $true) }
     if (Test-Path -LiteralPath $app) { [IO.Directory]::Delete($app, $true) }
     [IO.Directory]::Move($new, $app)
-    foreach ($name in "pyproject.toml", "uv.lock", "README.md", "LICENSE", "THIRD_PARTY.md", "uninstall.cmd", "uninstall.ps1") {
+    foreach ($name in "pyproject.toml", "uv.lock", "README.md", "LICENSE", "THIRD_PARTY.md", "update.cmd", "update.ps1",
+        "uninstall.cmd", "uninstall.ps1") {
         $file = Join-Path $Source $name
         if (Test-Path -LiteralPath $file) { Copy-Item -LiteralPath $file -Destination $Folder -Force }
     }
@@ -161,23 +167,28 @@ try {
     Test-Folder
     Test-Disk
     Write-Host ""
-    Write-Host "This downloads about 7 GB and uses about 11 GB of disk space."
-    Write-Host "The voice model, OmniVoice, is licensed for NON-COMMERCIAL use only (CC BY-NC 4.0)."
-    Write-Host "It includes Higgs Audio v2 Tokenizer, under the Boson Higgs Audio 2 Community License."
-    Write-Host "Details: THIRD_PARTY.md in this folder and https://huggingface.co/k2-fsa/OmniVoice"
-    if (-not $AcceptModelLicense -and -not (Ask "Do you accept these licenses and want to install?")) {
-        Write-Host "Nothing was installed."
-        exit 2
+    if ($Update) { Write-Host "Your voices, settings, the voice model and unchanged packages are kept." }
+    else {
+        Write-Host "This downloads about 7 GB and uses about 11 GB of disk space."
+        Write-Host "The voice model, OmniVoice, is licensed for NON-COMMERCIAL use only (CC BY-NC 4.0)."
+        Write-Host "It includes Higgs Audio v2 Tokenizer, under the Boson Higgs Audio 2 Community License."
+        Write-Host "Details: THIRD_PARTY.md in this folder and https://huggingface.co/k2-fsa/OmniVoice"
+        if (-not $AcceptModelLicense -and -not (Ask "Do you accept these licenses and want to install?")) {
+            Write-Host "Nothing was installed."
+            exit 2
+        }
     }
     Step "2 of 6  Copying the app"
+    # A new version may need to change the Claude Code connection
+    $wasConnected = $Update -and (Test-Path -LiteralPath $Python) -and (Invoke-Step "setup_steps.py" "connected") -eq 0
     Stop-App
     Copy-App
     Step "3 of 6  Installing Python and packages (the longest step)"
     Install-Packages (Get-Uv)
-    Step "4 of 6  Getting the voice model"
+    Step $(if ($Update) { "4 of 6  Checking the voice model" } else { "4 of 6  Getting the voice model" })
     Get-Model
     Step "5 of 6  Testing speech (up to a minute)"
-    if ((Invoke-Step "setup_steps.py" $(if ($Quiet) { "check", "--silent" } else { "check" })) -ne 0) {
+    if ((Invoke-Step "setup_steps.py" $(if ($Quiet -or $Update) { "check", "--silent" } else { "check" })) -ne 0) {
         throw [Problem]::new("Speech didn't work. Update your graphics driver from nvidia.com, restart the PC, then run the installer again.")
     }
     Step "6 of 6  Finishing"
@@ -185,14 +196,17 @@ try {
     Add-ToInstalledApps
     $claude = Invoke-Step "setup_steps.py" "connected"
     if ($claude -eq 0) { Write-Host "  Claude Code is connected." }
-    elseif ($claude -eq 3) {
+    elseif ($wasConnected) { [void](Invoke-Step "setup_steps.py" "connect") }
+    elseif ($claude -eq 3 -and -not $Update) {
         Write-Host "To read Claude Code replies, VoiceYourAI adds hooks to Claude Code's settings file. A backup is made first."
         if (Ask "Connect Claude Code now?") { [void](Invoke-Step "setup_steps.py" "connect") }
         else { Write-Host "  You can connect it later under Apps and chats." }
     }
-    if (Ask "Start VoiceYourAI when you sign in to Windows?") { [void](Invoke-Step "setup_steps.py" "autostart") }
+    if (-not $Update -and (Ask "Start VoiceYourAI when you sign in to Windows?")) { [void](Invoke-Step "setup_steps.py" "autostart") }
     Write-Host ""
-    Write-Host "VoiceYourAI is installed. Open it from the Start menu." -ForegroundColor Green
+    Set-Content -LiteralPath (Join-Path $Folder $Marker) -Value $Version -Encoding ASCII
+    if ($Update) { Write-Host "VoiceYourAI was updated to version $Version." -ForegroundColor Green }
+    else { Write-Host "VoiceYourAI is installed. Open it from the Start menu." -ForegroundColor Green }
     # Explorer starts it, so it doesn't close together with this window
     if (-not $Quiet) { & "$env:SystemRoot\explorer.exe" (Join-Path $Folder "VoiceYourAI.lnk") }
     exit 0
@@ -201,6 +215,7 @@ catch {
     Write-Host ""
     Write-Host $_.Exception.Message -ForegroundColor Red
     if ($_.Exception -isnot [Problem]) { Write-Host "Line $($_.InvocationInfo.ScriptLineNumber) of install.ps1" }
-    Write-Host "The installation is not finished. You can safely run install.cmd again."
+    if ($Update) { Write-Host "The update is not finished. You can safely run update.cmd again." }
+    else { Write-Host "The installation is not finished. You can safely run install.cmd again." }
     exit 1
 }

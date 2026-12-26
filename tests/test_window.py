@@ -276,6 +276,17 @@ class WindowTests(unittest.TestCase):
             self.assertEqual((w.power.y() > w.pause.y(), memory.y() > engine.y()), (wrapped, wrapped), width)
             self.assertGreater(w.count.y(), w.power.geometry().bottom())  # nothing overlaps
 
+    def test_update_button(self):
+        for version, usable, words in ((None, False, "Git"), ("0.1.0", True, "version 0.1.0"), ("unfinished", True, "not finished")):
+            with mock.patch.object(window.updates, "version", return_value=version), \
+                    mock.patch.object(window.updates, "start") as start:
+                page = self.window._settings_page()
+                button = self.window.update_button
+                self.assertEqual(button.isEnabled(), usable)
+                self.assertTrue(any(words in label.text() for label in page.findChildren(window.QLabel)), words)
+                button.click()
+                self.assertEqual(start.called, usable)
+
     def test_tray_menu(self):
         self.add("A"), self.add("B")
         self.app.tray.fill()

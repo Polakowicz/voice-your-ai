@@ -68,7 +68,7 @@ try {
     $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\VoiceYourAI"
     if ((Test-Path $key) -and (Get-ItemProperty $key).InstallLocation -eq $Folder) { Remove-Item $key }
     foreach ($name in "VoiceYourAI.lnk", "VoiceYourAI.ico", "pyproject.toml", "uv.lock", "README.md", "LICENSE", "THIRD_PARTY.md",
-        "uninstall.cmd", "uninstall.ps1") { Remove-Ours $name }
+        "update.cmd", "update.ps1", "uninstall.cmd", "uninstall.ps1") { Remove-Ours $name }
     # The marker stays with kept voices, so installing again finds them
     if (Test-Path -LiteralPath $data) { Set-Content -LiteralPath $marker -Value "voices kept" -Encoding ASCII }
     else { Remove-Ours "voiceyourai.installed" }

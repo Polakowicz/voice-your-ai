@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QDialog, Q
 import autostart
 import hotkeys
 import theme
+import updates
 from languages import LANGUAGES
 from queue_rules import MANUAL, Item
 from settings import APPS, HOTKEYS
@@ -598,6 +599,12 @@ class Window(QWidget):
         start.toggled.connect(autostart.enable)
         self.restart = QPushButton("Restart engine")
         self.restart.clicked.connect(self.player.restart_engine)
+        self.update_button = QPushButton("Check for updates")
+        self.update_button.clicked.connect(updates.start)
+        version = updates.version()
+        self.update_button.setEnabled(version is not None)
+        about = ("This copy runs from the source code, so use Git to update it" if version is None else
+                 "The last update was not finished" if version == "unfinished" else f"You have version {version}")
         for line in (
             row("Volume", "", *self._slider("volume", 0, 100, 5, lambda n: f"{n}%")),
             row("Speed", "Applies to newly generated speech", *self._slider("speed", 70, 150, 5, lambda n: f"{n / 100:.2f}×")),
@@ -610,6 +617,7 @@ class Window(QWidget):
                 self._switch("load_at_start")),
             row("Start when I sign in", "Runs quietly beside the clock", start),
             row("Voice engine", "Try this if speech stops working", self.restart),
+            row("Updates", about, self.update_button),
         ):
             box.addWidget(line)
         box.addStretch()
