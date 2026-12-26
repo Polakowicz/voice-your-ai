@@ -33,11 +33,13 @@ class Engine:
         self.memory = None
         self.blocked = False  # while the app is stopped, nothing may load the model
         self._busy = threading.Lock()  # one job at a time
+        self._change = threading.Lock()  # unload() may run at any moment, from any thread
         self._errors = collections.deque(maxlen=30)
 
     @property
     def loaded(self):
-        return self.process is not None and self.process.poll() is None
+        process = self.process
+        return process is not None and process.poll() is None
 
     def _drain(self, stream):
         with stream:
@@ -52,8 +54,9 @@ class Engine:
         return json.loads(line)
 
     def _start(self):
-        if self.loaded:
-            return self.process
+        process = self.process
+        if process is not None and process.poll() is None:
+            return process
         if self.blocked:
             raise Unloaded("VoiceYourAI is stopped. Choose Start on the Home page first.")
         self.state = "loading"
@@ -69,8 +72,6 @@ class Engine:
             answer = self._answer(process)
             if "fatal" in answer:
                 raise EngineError(answer["fatal"])
-            if self.process is not process:
-                raise EngineError("Closed while loading")
         except (EngineError, OSError, ValueError) as error:
             if self.process is not process:
                 raise Unloaded("The voice model was unloaded") from error
@@ -78,7 +79,10 @@ class Engine:
             self.unload()
             self.state = "failed"
             raise EngineError(str(error)) from error
-        self.rate, self.memory, self.state = answer["rate"], answer["memory"], "loaded"
+        with self._change:
+            if self.process is not process:
+                raise Unloaded("The voice model was unloaded")
+            self.rate, self.memory, self.state = answer["rate"], answer["memory"], "loaded"
         return process
 
     def load(self):
@@ -100,8 +104,9 @@ class Engine:
                 raise EngineError("The voice engine stopped") from error
             if "error" in answer:
                 raise EngineError(answer["error"])
-            if self.process is process:
-                self.memory = answer["memory"]
+            with self._change:
+                if self.process is process:
+                    self.memory = answer["memory"]
             return np.frombuffer(base64.b64decode(answer["audio"]), dtype="<i2")
 
     def speak(self, text, language, app=None, voice=None):
@@ -116,8 +121,9 @@ class Engine:
 
     def unload(self):
         """Safe to call at any time, also while a job is running."""
-        process, self.process = self.process, None
-        self.state, self.memory = "unloaded", None
+        with self._change:
+            process, self.process = self.process, None
+            self.state, self.memory = "unloaded", None
         if process:
             process.kill()
             process.wait(5)

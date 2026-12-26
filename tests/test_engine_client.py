@@ -1,6 +1,7 @@
 """Uses a small stand-in process, so no model or graphics card is needed."""
 import sys
 import threading
+import time
 import unittest
 
 import support
@@ -68,10 +69,22 @@ class EngineClientTests(unittest.TestCase):
         engine.load()
         thread, caught = self.in_background(lambda: engine.design("low pitch", "slow", "en"))
         self.assertTrue(wait_for(engine._busy.locked))
+        time.sleep(0.2)  # so that the job has reached the process
         engine.unload()
         thread.join(10)
         self.assertIsInstance(caught[0], Unloaded)
         self.assertEqual((engine.state, engine.memory), ("unloaded", None))
+
+    def test_unload_just_before_a_job_starts(self):
+        engine = self.make()
+        engine.load()
+
+        def poll():
+            engine.unload()
+        engine.process.poll = poll  # unloads right after the job found the process running
+        with self.assertRaises(Unloaded):
+            engine.design("low pitch", "hello", "en")
+        self.assertEqual((engine.process, engine.state), (None, "unloaded"))
 
     def test_nothing_loads_while_blocked(self):
         engine = self.make()
