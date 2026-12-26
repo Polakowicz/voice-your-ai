@@ -79,7 +79,8 @@ class UpdateTests(unittest.TestCase):
         module.mkdir(parents=True)
         (module / "Microsoft.PowerShell.Utility.psd1").write_text(
             "@{ ModuleVersion = '7.0.0.0'; PowerShellVersion = '3.0'; CompatiblePSEditions = @('Core')\n"
-            "GUID = '1DA87E53-152B-403E-98DC-74D7B4D63D59'; FunctionsToExport = @(); CmdletsToExport = @('Get-FileHash') }")
+            "GUID = '1DA87E53-152B-403E-98DC-74D7B4D63D59'; FunctionsToExport = @()\n"
+            "CmdletsToExport = @('Get-FileHash', 'Write-Host', 'Invoke-RestMethod', 'Invoke-WebRequest') }")
         code, said, called = self.update(PSMODULEPATH=str(module.parent))
         self.assertEqual((code, called), (7, "True True"), said)
 
