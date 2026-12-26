@@ -140,6 +140,7 @@ def main():
     watcher = subprocess.Popen([sys.executable, str(paths.APP / "sources" / "watch.py"), str(os.getpid())],
                                creationflags=subprocess.CREATE_NO_WINDOW)
     log.info("Ready on port %s", settings["port"])
+    app.player.turn_on()
     app.tray.show()
     if "--hidden" not in sys.argv:
         app.window.reveal()

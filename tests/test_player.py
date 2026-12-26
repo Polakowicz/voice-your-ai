@@ -186,6 +186,17 @@ class PlayerTests(unittest.TestCase):
         self.assertTrue(wait_for(lambda: self.engine.spoken[-1] == "Back again."))
         self.assertNotIn("Ignored.", self.engine.spoken)
 
+    def test_model_can_load_at_start(self):
+        self.make(load_at_start=True)
+        time.sleep(0.1)
+        self.assertFalse(self.engine.loaded)
+        self.player.turn_on()  # as when the app opens
+        self.assertTrue(wait_for(lambda: self.engine.loaded))
+        self.player.turn_off()
+        self.assertFalse(self.engine.loaded)
+        self.player.turn_on()  # the Start button
+        self.assertTrue(wait_for(lambda: self.engine.loaded))
+
     def test_loading_by_hand(self):
         self.make()
         self.player.load_engine()

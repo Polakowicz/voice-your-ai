@@ -217,9 +217,11 @@ class Player:
         self.error = None
 
     def turn_on(self):
-        """Accept replies again. The model loads when it is first needed."""
+        """Accept replies. The model loads now or when it is first needed, as the settings say."""
         with self._change:
             self.stopped = self.engine.blocked = False
+        if self.settings["load_at_start"]:
+            self.load_engine()
 
     def load_engine(self):
         with self._change:

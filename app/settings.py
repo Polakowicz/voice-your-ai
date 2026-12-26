@@ -44,6 +44,7 @@ DEFAULTS = {
     "speed": 1.0,
     "quality": "best",
     "unload_minutes": 10,  # 0 keeps the model loaded
+    "load_at_start": False,
     "read_final": True,
     "read_progress": False,
     "read_questions": True,

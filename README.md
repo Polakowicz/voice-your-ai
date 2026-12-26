@@ -111,9 +111,10 @@ You don't need this part to use the app.
 | Apps and chats | Read text when I copy it (only from Claude and ChatGPT apps) | On, **off** |
 | Settings | Volume | 0 to 100%, **80%** |
 | Settings | Speed | 0.70× to 1.50×, **1.00×** |
+| Settings | Appearance | **Match Windows**, light, dark |
 | Settings | Quality | **Best**, faster (about half the time) |
 | Settings | Free graphics memory | After 2, **10** or 30 minutes, never |
-| Settings | Appearance | **Match Windows**, light, dark |
+| Settings | Load the voice model at start (also after **Stop** and **Start**) | On, **off** |
 | Settings | Start when I sign in | Chosen during installation |
 
 ![The Voices page lists the voices for each language](docs/voices.png)

@@ -601,11 +601,13 @@ class Window(QWidget):
         for line in (
             row("Volume", "", *self._slider("volume", 0, 100, 5, lambda n: f"{n}%")),
             row("Speed", "Applies to newly generated speech", *self._slider("speed", 70, 150, 5, lambda n: f"{n / 100:.2f}×")),
+            row("Appearance", "", self._choice("appearance", [
+                ("Match Windows", "system"), ("Light", "light"), ("Dark", "dark")])),
             row("Quality", "Faster takes about half the time", self._choice("quality", [("Best", "best"), ("Faster", "fast")])),
             row("Free graphics memory", "The next reply then starts later", self._choice("unload_minutes", [
                 ("After 2 minutes", 2), ("After 10 minutes", 10), ("After 30 minutes", 30), ("Never", 0)])),
-            row("Appearance", "", self._choice("appearance", [
-                ("Match Windows", "system"), ("Light", "light"), ("Dark", "dark")])),
+            row("Load the voice model at start", "When the app opens and when you choose Start, so the first reply starts sooner",
+                self._switch("load_at_start")),
             row("Start when I sign in", "Runs quietly beside the clock", start),
             row("Voice engine", "Try this if speech stops working", self.restart),
         ):
