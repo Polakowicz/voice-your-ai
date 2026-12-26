@@ -3,7 +3,8 @@ import threading
 from dataclasses import dataclass, field
 from time import monotonic
 
-FINAL, PROGRESS, QUESTION = "final", "progress", "question"
+FINAL, PROGRESS, NOTE, QUESTION = "final", "progress", "note", "question"
+UPDATES = (PROGRESS, NOTE)  # written while working, before the final answer
 COPIED, MANUAL = "copied", "manual"  # read automatically on copy, or asked for
 
 
@@ -57,7 +58,7 @@ def arrange(rule, playing, waiting, new, is_open=lambda item: True):
     if rule not in ("newest", "latest"):
         return [*waiting, new], False
     # A progress update may replace other progress updates, never a final answer.
-    keep = [w for w in waiting if w.key == new.key or new.kind == PROGRESS and w.kind != PROGRESS]
+    keep = [w for w in waiting if w.key == new.key or new.kind in UPDATES and w.kind not in UPDATES]
     cut = (rule == "newest" and playing is not None and playing.key != new.key
-           and not (new.kind == PROGRESS and playing.kind != PROGRESS))
+           and not (new.kind in UPDATES and playing.kind not in UPDATES))
     return [*keep, new], cut

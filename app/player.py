@@ -5,12 +5,12 @@ import time
 from collections import deque
 
 from engine_client import EngineError, Unloaded
-from queue_rules import COPIED, FINAL, MANUAL, PROGRESS, QUESTION, Item, OpenChat, arrange
+from queue_rules import COPIED, FINAL, MANUAL, NOTE, PROGRESS, QUESTION, UPDATES, Item, OpenChat, arrange
 from settings import APPS, FAMILY
 from speech_text import chunks
 
 log = logging.getLogger("voice")
-WANTED = {FINAL: "read_final", PROGRESS: "read_progress", QUESTION: "read_questions"}
+WANTED = {FINAL: "read_final", PROGRESS: "read_progress", NOTE: "read_notes", QUESTION: "read_questions"}
 AHEAD = 3            # pieces generated ahead of the one playing
 SAME_REPLY = 90      # seconds in which an identical text counts as the same reply
 
@@ -105,7 +105,7 @@ class Player:
                 continue
             if item.kind == COPIED:
                 return True
-            if old.key == item.key and old.kind == PROGRESS and item.kind == FINAL:
+            if old.key == item.key and old.kind in UPDATES and item.kind == FINAL:
                 for job in filter(None, [self.playing, *self.waiting]):
                     if job.item is old:
                         old.kind = FINAL  # so that other chats' progress cannot cut it off

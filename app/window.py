@@ -510,6 +510,7 @@ class Window(QWidget):
         for line in (
             row("Final answers", "", self._switch("read_final")),
             row("Progress updates", "Messages that Claude Code or Codex writes while it works", self._switch("read_progress")),
+            row("Claude Code's working notes", "Notes it saves as thinking. Some may be longer reasoning", self._switch("read_notes")),
             row("Questions", "Choices and plans that Claude Code needs your answer to", self._switch("read_questions")),
             row("Code blocks", "Announce says “code block” in the reply's language", self._choice("code", said)),
             row("Tables", "", self._choice("tables", said)),

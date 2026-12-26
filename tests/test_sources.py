@@ -5,16 +5,18 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest import mock
 
 import support
 import hotkeys
-from queue_rules import FINAL, PROGRESS, QUESTION
+from queue_rules import FINAL, NOTE, PROGRESS, QUESTION
 from server import bind, make_handler
-from sources import claude_code
+from sources import claude_code, claude_notes
 from sources.chatgpt_chat import Node, Page, Turn, nodes
 from sources.codex import Sessions
 
@@ -208,6 +210,75 @@ YOU, SAID, COPY = Node("You said:"), Node("ChatGPT said:"), Node("Copy", True)
 
 def talk(question, answer, *end):
     return [YOU, Node(question), SAID, *([Node(answer)] if answer else []), *end]
+
+
+class NoteTests(unittest.TestCase):
+    def setUp(self):
+        self.root = temp() / "projects"
+        self.file = self.root / "C--work" / "chat-1.jsonl"
+        self.file.parent.mkdir(parents=True)
+        self.file.write_text(self.line("old note"), encoding="utf-8")
+
+    def line(self, text, kind="thinking", age=0, number="m1", **extra):
+        when = datetime.fromtimestamp(time.time() - age, timezone.utc).isoformat().replace("+00:00", "Z")
+        return json.dumps({"type": "assistant", "timestamp": when, **extra,
+                           "message": {"id": number, "content": [{"type": kind, kind: text}]}}) + "\n"
+
+    def add(self, *lines, file=None):
+        with (file or self.file).open("a", encoding="utf-8") as f:
+            f.write("".join(lines))
+
+    def test_reads_only_new_notes(self):
+        chats = claude_notes.Chats(self.root)
+        self.assertEqual(chats.poll(), [])
+        self.add(self.line("Zażółć, next step."), self.line("", number="m2"), self.line("A normal message", "text"),
+                 self.line("From a helper", isSidechain=True), self.line("From yesterday", age=86400),
+                 '{"type": "user", "message": {"content": "thinking"}}\n', '{"thinking" broken\n',
+                 '{"type": "assistant", "timestamp": 5, "message": "thinking", "thinking": 1}\n', self.line("Last one."))
+        self.assertEqual(chats.poll(), [("chat-1", "Zażółć, next step."), ("chat-1", "Last one.")])
+        self.assertEqual(chats.poll(), [])
+
+    def test_half_written_line(self):
+        chats, line = claude_notes.Chats(self.root), self.line("Whole note")
+        self.add(line[:40])
+        self.assertEqual(chats.poll(), [])
+        self.add(line[40:])
+        self.assertEqual(chats.poll(), [("chat-1", "Whole note")])
+
+    def test_new_and_continued_chats(self):
+        chats, note = claude_notes.Chats(self.root), self.line("Once only")
+        self.add(note)
+        self.assertEqual(len(chats.poll()), 1)
+        helper = self.root / "C--work" / "chat-2" / "subagents"
+        helper.mkdir(parents=True)
+        self.add(self.line("Helper"), file=helper / "agent-1.jsonl")
+        self.add(note, self.line("In the new chat", number="m9"), file=self.file.with_name("chat-2.jsonl"))
+        chats._scanned -= claude_notes.SCAN + 1
+        self.assertEqual(chats.poll(), [("chat-2", "In the new chat")])
+
+    def test_follows_the_switch(self):
+        player, stopped = FakePlayer(), threading.Event()
+        settings = {"read_notes": False, "apps": {"claude_code": True}}
+
+        def wait_for(count):
+            until = time.monotonic() + 5
+            while len(player.items) < count and time.monotonic() < until:
+                time.sleep(0.05)
+
+        with mock.patch.object(claude_notes, "chats_folder", return_value=self.root):
+            thread = threading.Thread(target=claude_notes.follow, args=(player, settings, stopped))
+            thread.start()
+            try:
+                self.add(self.line("While off"))
+                time.sleep(0.7)
+                settings["read_notes"] = True
+                time.sleep(1.2)
+                self.add(self.line("While on"))
+                wait_for(1)
+            finally:
+                stopped.set()
+                thread.join(5)
+        self.assertEqual(player.items, [("claude_code", "chat-1", NOTE, "While on")])
 
 
 class ChatGPTTests(unittest.TestCase):

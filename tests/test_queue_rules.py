@@ -1,7 +1,7 @@
 import unittest
 
 import support
-from queue_rules import FINAL, MANUAL, PROGRESS, Item, OpenChat, arrange
+from queue_rules import FINAL, MANUAL, NOTE, PROGRESS, Item, OpenChat, arrange
 
 
 def item(chat, kind=FINAL, app="claude_code"):
@@ -28,7 +28,9 @@ class RuleTests(unittest.TestCase):
     def test_progress_never_replaces_final(self):
         for rule in ("newest", "latest"):
             self.assertEqual(arrange(rule, A, [], BP), ([BP], False))
-            self.assertEqual(arrange(rule, None, [A, BP], item("c", PROGRESS))[0][0], A)
+            for kind in (PROGRESS, NOTE):
+                self.assertEqual(arrange(rule, None, [A, BP], item("c", kind))[0][0], A)
+                self.assertFalse(arrange(rule, A, [], item("c", kind))[1])
         self.assertEqual(arrange("newest", AP, [], BP), ([BP], True))
         self.assertEqual(arrange("newest", AP, [BP], BP2), ([BP, BP2], True))
 

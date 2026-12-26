@@ -108,6 +108,7 @@ You don't need this part to use the app.
 | Voices | Use a different voice for ChatGPT | On, **off** |
 | Reading | Final answers | **On**, off |
 | Reading | Progress updates (Claude Code and Codex) | On, **off** |
+| Reading | Claude Code's working notes | On, **off** |
 | Reading | Questions (Claude Code) | **On**, off |
 | Reading | Code blocks, tables | **Skip**, announce, read aloud |
 | Reading | Links and file paths | **Skip**, read aloud |
@@ -165,6 +166,7 @@ Only English and Polish have been checked by ear.
 
 - An update to the Claude or ChatGPT desktop app can break reading its window. Until it's fixed, copy the reply and press **Ctrl+Shift+F11**.
 - Connecting Claude Code first saves a backup, `settings.before-voiceyourai.json`, beside its settings file. Turning the switch off removes the hooks.
+- While it works, Claude Code saves some of its short notes as thinking and doesn't pass them to hooks. **Reading > Claude Code's working notes** reads them from the chat files in `.claude\projects`. Some may be longer reasoning, and a Claude Code update can break this option.
 
 </details>
 

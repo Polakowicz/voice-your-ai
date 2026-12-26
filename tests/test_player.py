@@ -3,7 +3,7 @@ import unittest
 
 import support
 from player import Player
-from queue_rules import COPIED, FINAL, MANUAL, PROGRESS, Item
+from queue_rules import COPIED, FINAL, MANUAL, NOTE, PROGRESS, Item
 from support import wait_for
 
 
@@ -37,6 +37,13 @@ class PlayerTests(unittest.TestCase):
         self.settings["read_final"] = False
         self.assertFalse(self.say("Final."))
         self.assertTrue(self.say("Asked for.", app="", kind=MANUAL))
+
+    def test_notes_have_their_own_switch(self):
+        self.make(read_progress=True)
+        self.assertFalse(self.say("Working note.", kind=NOTE))
+        self.settings["read_progress"], self.settings["read_notes"] = False, True
+        self.assertTrue(self.say("Working note.", kind=NOTE))
+        self.assertFalse(self.say("Progress.", kind=PROGRESS))
 
     def test_progress_then_same_final_is_spoken_once(self):
         self.make(read_progress=True)

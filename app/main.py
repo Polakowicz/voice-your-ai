@@ -22,7 +22,7 @@ from languages import LANGUAGES
 from player import Player
 from server import bind, load_token, make_handler
 from settings import Settings
-from sources import clipboard, codex
+from sources import claude_notes, clipboard, codex
 from sources.claude_code import Messages
 from tray import Tray
 from voices import Voices
@@ -136,6 +136,7 @@ def main():
         return 1
     settings._save()  # the hooks and the watcher read this file
     codex.start(app.player, settings)
+    claude_notes.start(app.player, settings)
     clipboard.start(app.player, settings)
     watcher = subprocess.Popen([sys.executable, str(paths.APP / "sources" / "watch.py"), str(os.getpid())],
                                creationflags=subprocess.CREATE_NO_WINDOW)

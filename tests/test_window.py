@@ -110,7 +110,7 @@ class WindowTests(unittest.TestCase):
         expected = {"code": "read", "tables": "read", "links": "read", "length": "minute", "overlap": "open",
                     "quality": "fast", "unload_minutes": 0, "read_final": False, "read_progress": True, "read_questions": False,
                     "announce_app": True, "read_on_copy": True, "appearance": "dark",
-                    "load_at_start": True}
+                    "load_at_start": True, "read_notes": True}
         self.assertEqual({name: saved[name] for name in expected}, expected)
         self.assertFalse(saved["apps"]["codex"])
         self.sign_in.enable.assert_called_once_with(True)

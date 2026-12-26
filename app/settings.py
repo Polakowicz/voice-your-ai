@@ -47,6 +47,7 @@ DEFAULTS = {
     "load_at_start": False,
     "read_final": True,
     "read_progress": False,
+    "read_notes": False,
     "read_questions": True,
     "code": "skip",
     "tables": "skip",
