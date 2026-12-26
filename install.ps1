@@ -7,6 +7,8 @@ param(
     [string]$ModelFrom            # a folder that already holds the voice model, to save the download
 )
 $ErrorActionPreference = "Stop"
+# When started from PowerShell 7, its modules would hide the ones that belong to this PowerShell
+$env:PSModulePath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules"
 $ProgressPreference = "SilentlyContinue"  # the progress bar makes downloads very slow
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 

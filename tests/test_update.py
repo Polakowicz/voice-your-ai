@@ -3,6 +3,7 @@ import hashlib
 import http.server
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -59,11 +60,11 @@ class UpdateTests(unittest.TestCase):
             "/latest": json.dumps({"tag_name": f"v{version}", "assets": [
                 {"name": n, "browser_download_url": f"{here}/{n}"} for n in (name, f"{name}.sha256")]}).encode()}
 
-    def update(self):
+    def update(self, **env):
         done = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                                str(self.folder / "update.ps1"), "-Quiet", "-Latest",
                                f"http://127.0.0.1:{self.server.server_port}/latest"],
-                              capture_output=True, text=True, errors="replace", timeout=60)
+                              capture_output=True, text=True, errors="replace", timeout=60, env={**os.environ, **env})
         called = self.folder / "called.txt"
         return done.returncode, " ".join(done.stdout.split()), called.read_text().strip() if called.exists() else None
 
@@ -71,6 +72,16 @@ class UpdateTests(unittest.TestCase):
         code, said, called = self.update()
         self.assertEqual((code, called), (7, "True True"), said)  # 7 is the stand-in installer's own result
         self.assertIn("Installed version: 0.1.9", said)
+
+    def test_started_from_powershell_7(self):
+        """PowerShell 7 passes on its own modules, which Windows PowerShell can't load."""
+        module = self.folder.parent / "7" / "Microsoft.PowerShell.Utility"
+        module.mkdir(parents=True)
+        (module / "Microsoft.PowerShell.Utility.psd1").write_text(
+            "@{ ModuleVersion = '7.0.0.0'; PowerShellVersion = '3.0'; CompatiblePSEditions = @('Core')\n"
+            "GUID = '1DA87E53-152B-403E-98DC-74D7B4D63D59'; FunctionsToExport = @(); CmdletsToExport = @('Get-FileHash') }")
+        code, said, called = self.update(PSMODULEPATH=str(module.parent))
+        self.assertEqual((code, called), (7, "True True"), said)
 
     def test_nothing_happens_without_a_newer_release(self):
         for version in ("0.1.9", "0.1.8"):
